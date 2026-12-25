@@ -1,19 +1,12 @@
 "use client"
 import Image from "next/image"
 import React, { useState, useEffect, useRef } from "react"
-import ReactMarkdown from "react-markdown"
 import { PromptSuggestionRow } from "./components/PromptSuggestionRow"
 import { LoadingBubble } from "./components/LoadingBubble"
-import { Bubble } from "./components/Bubble"
-
-type Message = {
-  id: string
-  role: "user" | "assistant"
-  content: string
-}
+import { Bubble, type ChatMessage } from "./components/Bubble"
 
 const Home = () => {
-  const [messages, setMessages] = useState<Message[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -22,38 +15,78 @@ const Home = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages])
 
-  const handlePromptClick = (prompt: string) => sendMessage(prompt)
+  const handlePromptClick = (prompt: string) => {
+    if (!isLoading) sendMessage(prompt)
+  }
 
   const sendMessage = async (text: string) => {
-    const userMessage: Message = { id: crypto.randomUUID(), role: "user", content: text }
+    const trimmed = text.trim()
+    if (!trimmed) return
+
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: trimmed,
+    }
     const updatedMessages = [...messages, userMessage]
     setMessages(updatedMessages)
     setIsLoading(true)
+    setInput("")
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: updatedMessages }),
+        body: JSON.stringify({
+          messages: updatedMessages
+            .filter((m) => !m.isError)
+            .map(({ role, content }) => ({ role, content })),
+        }),
       })
-      const reply = await res.text()
-      const assistantMessage: Message = {
+
+      const data = await res.json().catch(() => null)
+
+      if (!res.ok) {
+        const errorText =
+          data?.error || `Request failed with status ${res.status}.`
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: errorText,
+            isError: true,
+          },
+        ])
+        return
+      }
+
+      const assistantMessage: ChatMessage = {
         id: crypto.randomUUID(),
         role: "assistant",
-        content: reply,
+        content: data?.reply ?? "No response received.",
+        sources: Array.isArray(data?.sources) ? data.sources : [],
       }
       setMessages((prev) => [...prev, assistantMessage])
     } catch (err) {
       console.error("Error:", err)
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: "Network error while contacting FitLogic. Please try again.",
+          isError: true,
+        },
+      ])
     } finally {
       setIsLoading(false)
-      setInput("")
     }
   }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!input.trim()) return
+    if (!input.trim() || isLoading) return
     sendMessage(input)
   }
 
@@ -73,15 +106,13 @@ const Home = () => {
       <section className={`chat-section ${noMessages ? "empty" : ""}`}>
         {noMessages ? (
           <>
-            <p className="starter-text">🏋️ Let's crush your fitness goals together! 🏋️</p>
+            <p className="starter-text">🏋️ Let&apos;s crush your fitness goals together! 🏋️</p>
             <PromptSuggestionRow onPromptClick={handlePromptClick} />
           </>
         ) : (
           <>
             {messages.map((m) => (
-              <Bubble key={m.id} message={m}>
-                <ReactMarkdown>{m.content}</ReactMarkdown>
-              </Bubble>
+              <Bubble key={m.id} message={m} />
             ))}
             {isLoading && <LoadingBubble />}
             <div ref={messagesEndRef} />
@@ -94,9 +125,12 @@ const Home = () => {
           className="chat-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          disabled={isLoading}
           placeholder="Ask FitLogic for a workout, meal plan, or fitness tips..."
         />
-        <button type="submit" className="send-btn">Send</button>
+        <button type="submit" className="send-btn" disabled={isLoading}>
+          {isLoading ? "Thinking..." : "Send"}
+        </button>
       </form>
     </main>
   )

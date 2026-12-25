@@ -104,6 +104,44 @@ body {
   border: 1px solid rgba(255,255,255,0.1);
 }
 
+.bubble.assistant.error {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(127, 29, 29, 0.25);
+}
+
+.sources-bar {
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sources-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sources-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.source-pill {
+  font-size: 0.75rem;
+  color: var(--text-light);
+  background: rgba(42, 134, 180, 0.25);
+  border: 1px solid rgba(42, 134, 180, 0.55);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+}
+
 /* Input Form */
 .chat-input-form {
   display: flex;
@@ -141,8 +179,14 @@ body {
   transition: 0.3s;
 }
 
-.send-btn:hover {
+.send-btn:hover:not(:disabled) {
   background: var(--accent-dark);
+}
+
+.send-btn:disabled,
+.chat-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Loader */

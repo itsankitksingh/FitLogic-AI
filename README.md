@@ -1,95 +1,111 @@
-# FitLogic - AI Personal Trainer
+# FitLogic - AI Personal Trainer (with Astra DB RAG)
 
-Welcome to FitLogic, your AI-powered personal trainer! This application is designed to provide you with personalized workout and nutrition plans, helping you achieve your fitness goals with the power of artificial intelligence. Engage in a conversation with your AI trainer to get workout routines, meal plans, and fitness tips tailored to you.
+FitLogic is a full-stack Next.js 15 AI personal trainer powered by **Google Gemini** (`gemini-2.5-flash`) and **Retrieval-Augmented Generation (RAG)** using **Gemini embeddings** (`gemini-embedding-001`) stored in **DataStax Astra DB**.
 
 ## Features
 
-- **Conversational AI Trainer**: Chat with an AI to get personalized fitness and nutrition advice.
-- **Personalized Workout Plans**: Get workout plans based on your goals and preferences.
-- **Nutrition Guidance**: Receive meal ideas and general nutrition advice.
-- **Prompt Suggestions**: Get started quickly with example prompts.
-- **Markdown Support**: Responses are formatted with Markdown for easy readability.
+- **Real RAG Pipeline**: Curated fitness & nutrition markdown guides are chunked, embedded with `gemini-embedding-001`, and stored in Astra DB. Every user message retrieves the most relevant excerpts via cosine similarity search before Gemini generates its answer.
+- **Visible Source Citations**: Assistant replies display the retrieved knowledge base sources and similarity scores directly below the response.
+- **Conversational AI Trainer**: Uses recent conversation history plus retrieved context to give structured workout, nutrition, running, mobility, and recovery guidance.
+- **Safety-First**: Every response ends with a reminder to consult a healthcare professional before starting a new fitness or diet plan.
 
-## How It Works
+## How RAG Works in This Project
 
-FitLogic uses a Next.js frontend to provide a seamless chat interface. When you send a message, it is sent to a backend API route. This route uses the Google Gemini large language model to generate a response. The AI is prompted to act as a motivating and knowledgeable personal trainer, ensuring the advice is safe, effective, and encouraging. A disclaimer is always included to advise users to consult with a healthcare professional.
+```text
+knowledge/*.md
+   │  (npm run seed -> scripts/seed.mjs)
+   ▼
+RecursiveCharacterTextSplitter (chunkSize=900, overlap=150)
+   ▼
+Gemini gemini-embedding-001 (RETRIEVAL_DOCUMENT)
+   ▼
+DataStax Astra DB Vector Collection (cosine similarity)
+   │
+   ▼  (on POST /api/chat -> app/api/chat/route.ts)
+User query → gemini-embedding-001 (RETRIEVAL_QUERY) → Astra DB top-k vector search
+   ▼
+Retrieved chunks injected into prompt → Gemini gemini-2.5-flash → { reply, sources }
+```
 
 ## Project Structure
 
-```
+```text
 /
 ├── app/
-│   ├── api/chat/route.ts   # Backend API for the chat functionality
-│   ├── components/         # Reusable React components
-│   ├── global.css          # Global styles
-│   ├── layout.tsx          # Main app layout
-│   └── page.tsx            # The main page component with the chat interface
-├── public/                 # Static assets
-├── .env.local              # Environment variables
-├── next.config.ts          # Next.js configuration
-├── package.json            # Project dependencies and scripts
-└── README.md               # This file
+│   ├── api/chat/route.ts          # RAG chat API endpoint (retrieve + generate)
+│   ├── components/                # Reusable React UI components (with source pills)
+│   ├── global.css                 # Global styles
+│   ├── layout.tsx                 # Main app layout
+│   └── page.tsx                   # Chat interface
+├── knowledge/                     # Curated fitness & nutrition markdown guides
+├── lib/
+│   └── rag.ts                     # Shared Gemini embedding & Astra DB retrieval helpers
+├── scripts/
+│   └── seed.mjs                   # Idempotent ingestion script to populate Astra DB
+├── public/                        # Static assets
+├── .env.example                   # Required environment variable template
+└── package.json
 ```
 
 ## Getting Started
 
-To get a local copy up and running, follow these simple steps.
+### 1. Install dependencies
 
-### Prerequisites
+On Windows PowerShell (skips downloading unused Puppeteer Chromium):
 
-Make sure you have Node.js and npm installed on your machine.
+```powershell
+$env:PUPPETEER_SKIP_DOWNLOAD="true"
+npm install
+```
 
-- npm
-  ```sh
-  npm install npm@latest -g
-  ```
+### 2. Configure environment variables
 
-### Installation
+Copy `.env.example` to `.env.local` and fill in your credentials:
 
-1.  Clone the repo
-    ```sh
-    git clone https://github.com/your_username_/FitLogic-AI.git
-    ```
-2.  Install NPM packages
-    ```sh
-    npm install
-    ```
-3.  Create a `.env.local` file in the root of the project and add the necessary environment variables.
+```env
+GOOGLE_API_KEY=your_google_ai_studio_key
+ASTRA_DB_API_ENDPOINT=https://<db-id>-<region>.apps.astra.datastax.com
+ASTRA_DB_APPLICATION_TOKEN=AstraCS:...
+ASTRA_DB_COLLECTION=fitlogic_knowledge
+```
+
+- **Google AI Studio:** Create a free key at [aistudio.google.com](https://aistudio.google.com/).
+- **DataStax Astra DB:** Create a free **Serverless Vector** database at [astra.datastax.com](https://astra.datastax.com/), then copy the **API Endpoint** and generate an **Application Token** (with Database Administrator or Read/Write role).
+
+### 3. Seed the Astra DB vector collection
+
+Run the ingestion script once (and re-run anytime you add or edit files in `knowledge/`):
+
+```powershell
+npm run seed
+```
+
+`scripts/seed.mjs` automatically creates the collection with the exact embedding dimension returned by `gemini-embedding-001`, clears old documents so re-runs don't create duplicates, and uploads all embedded chunks.
+
+### 4. Run locally
+
+```powershell
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) and ask a question. You should see **Sources:** pills below each assistant reply showing which knowledge base documents were retrieved.
+
+## Deploying on Netlify or Render (Free Tier)
+
+Add these environment variables in your Netlify or Render dashboard **before** deploying:
+
+- `GOOGLE_API_KEY`
+- `ASTRA_DB_API_ENDPOINT`
+- `ASTRA_DB_APPLICATION_TOKEN`
+- `ASTRA_DB_COLLECTION` (optional, defaults to `fitlogic_knowledge`)
+- `PUPPETEER_SKIP_DOWNLOAD=true`
+
+> Note: Run `npm run seed` locally once against your Astra DB database so the cloud vector collection is populated before users chat with your deployed app.
 
 ## Available Scripts
 
-In the project directory, you can run:
-
-### `npm run dev`
-
-Runs the app in the development mode using Turbopack.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
-
-The page will reload if you make edits.
-
-### `npm run build`
-
-Builds the app for production to the `.next` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-### `npm run start`
-
-Starts the production server.
-
-### `npm run lint`
-
-Runs the linter to check for code quality and style issues.
-
-## Environment Variables
-
-To run this project, you will need to add the following environment variables to your `.env.local` file:
-
-`GOOGLE_API_KEY=`
-
-## Tech Stack
-
-- **Framework**: [Next.js](https://nextjs.org/)
-- **UI Library**: [React](https://reactjs.org/)
-- **Language**: [TypeScript](https://www.typescriptlang.org/)
-- **AI**: [Google Gemini](https://ai.google.dev/)
-- **Styling**: CSS Modules
+- `npm run dev` — Start the Next.js development server
+- `npm run seed` — Chunk, embed, and upload `knowledge/*.md` into Astra DB
+- `npm run build` — Build for production
+- `npm run start` — Start the production server
+- `npm run lint` — Run Next.js lint checks
